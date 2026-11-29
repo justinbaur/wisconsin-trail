@@ -8,7 +8,7 @@ It is built for GitHub Pages: plain HTML, CSS, and JavaScript modules, with no b
 
 - **Route:** Chicago → Little Fort → Southport → Milwaukee. At Milwaukee the trail forks: **west** across the Fox and Rock rivers to Madison, Blue Mounds, and the **Mineral Point** land office, or **north** along the lakeshore through Sheboygan and Manitowoc to the **Green Bay** land office.
 - **Professions:** land speculator from Boston ($800, score ×1, but exposed to the Panic of 1837), blacksmith from Ohio ($400, ×2, repairs wagons), or farmer from Vermont ($250, ×3, hardier oxen).
-- **Mini-games:** hunting (deer, turkey, elk, black bear, passenger pigeons…), fishing (walleye, pike, muskie, sturgeon…) and ice fishing in winter.
+- **Mini-games:** hunting with a muzzle-loading rifle (slow reloads, swaying sights, and trees, brush, rocks and logs that block your shots) for deer, turkey, elk, black bear, passenger pigeons…; fishing (walleye, pike, muskie, sturgeon…) and ice fishing in winter.
 - **Skill games:**
   - *Steering:* ford a river by following the shallow gravel bar against the current, float the wagon past drifting snags, pick a path across thin ice, or race a prairie fire to the creek.
   - *Timing:* heave the wagon out of a mud slough, lash a broken axle back together (easier for the blacksmith), or light a backfire when the wind dies down.
