@@ -3,6 +3,7 @@ import * as audio from '../audio.js';
 import { LEARN } from '../game/data.js';
 import { load, topTen, resetTop } from '../game/state.js';
 import { drawTitle } from '../gfx/scenes.js';
+import { actionOn, setActionOn } from './minigames.js';
 
 function titleArt() {
   ui.setMode('split');
@@ -24,9 +25,11 @@ export async function titleScreen() {
     opts.push({ label: 'Learn about the trail', value: 'learn' });
     opts.push({ label: 'See the Badger Ten', value: 'top' });
     opts.push({ label: `Turn sound ${audio.isMuted() ? 'on' : 'off'}`, value: 'sound' });
+    opts.push({ label: `Turn action games ${actionOn() ? 'off' : 'on'} <span class="dim">(crossings, mud, repairs)</span>`, value: 'action' });
     ui.line('You may:');
     const v = await ui.menu(opts);
     if (v === 'sound') { audio.setMuted(!audio.isMuted()); if (!audio.isMuted()) audio.sfx.good(); continue; }
+    if (v === 'action') { setActionOn(!actionOn()); continue; }
     if (v === 'learn') { await learn(); continue; }
     if (v === 'top') { await showTop(); continue; }
     ui.stopAnim();

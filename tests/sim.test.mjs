@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newState, route, alive, healthLabel } from '../js/game/state.js';
-import { advanceDay, crossRiver, riverInfo, scoreFor, makeTrade, acceptTrade, GOODS, storePrice } from '../js/game/sim.js';
+import { advanceDay, crossRiver, crossRiverSkill, crossingGame, autoGame, riverInfo, scoreFor, makeTrade, acceptTrade, GOODS, storePrice } from '../js/game/sim.js';
+import { resolveOption } from '../js/game/choices.js';
 import { PROFESSIONS } from '../js/game/data.js';
 
 function mulberry(seed) {
@@ -24,7 +25,9 @@ function buy(s, node, id, qty) {
   s[id] += qty * g.per;
 }
 
-function playGame(seed, profession, startMonth) {
+const seenEvents = new Set();
+
+async function playGame(seed, profession, startMonth) {
   const rng = mulberry(seed);
   const s = newState({ profession, names: ['A', 'B', 'C', 'D', 'E'], startMonth });
   const r0 = route(s);
@@ -40,7 +43,19 @@ function playGame(seed, profession, startMonth) {
   let guard = 0;
   while (guard++ < 400) {
     const res = advanceDay(s, { mode: healthLabel(s.health) === 'very poor' ? 'rest' : 'travel' }, rng);
-    if (res.choice) res.choice.no(s, rng);
+    if (res.choice) {
+      const opts = res.choice.options.filter((o) => !o.disabled);
+      assert.ok(opts.length > 0, 'every choice has an enabled option');
+      seenEvents.add(res.choice.text.slice(0, 30));
+      const o = await resolveOption(s, opts[Math.floor(rng() * opts.length)], rng, async (g) => {
+        assert.ok(['steer', 'timing'].includes(g.kind));
+        return autoGame(g, rng);
+      });
+      assert.ok(Array.isArray(o.msgs));
+      res.lostDays += o.lostDays || 0;
+      for (let i = 0; i < (o.restDays || 0); i++) advanceDay(s, { mode: 'rest' }, rng);
+      if (o.arrived != null) res.arrived = o.arrived;
+    }
     for (let i = 0; i < res.lostDays; i++) advanceDay(s, { mode: 'wait' }, rng);
     if (!s.party[0].alive) return { win: false, s };
     if (s.oxen <= 0) {
@@ -63,7 +78,9 @@ function playGame(seed, profession, startMonth) {
           else if (node.river.guide && s.clothing >= 7) m = 'guide';
           else m = 'float';
         }
-        const cr = crossRiver(s, node, m, rng);
+        const cr = (m === 'ford' || m === 'float') && rng() < 0.5
+          ? crossRiverSkill(s, node, m, autoGame(crossingGame(s, node, m), rng), rng)
+          : crossRiver(s, node, m, rng);
         if (cr.gameOver) return { win: false, s };
       }
       s.at = -1;
@@ -72,13 +89,13 @@ function playGame(seed, profession, startMonth) {
   return { win: false, s, timeout: true };
 }
 
-test('simulated games finish and are balanced', () => {
+test('simulated games finish and are balanced', async () => {
   for (const prof of PROFESSIONS) {
     for (const m of [2, 4, 6]) {
       let wins = 0, days = 0, survivors = 0, stuck = 0;
       const N = 300;
       for (let i = 0; i < N; i++) {
-        const g = playGame(i * 7919 + m, prof.id, m);
+        const g = await playGame(i * 7919 + m, prof.id, m);
         assert.ok(!g.timeout, 'game must not loop forever');
         if (g.stuck) stuck++;
         if (g.win) { wins++; days += g.s.day; survivors += alive(g.s).length; }
@@ -91,6 +108,8 @@ test('simulated games finish and are balanced', () => {
       assert.ok(rate > 0.35 && rate < 0.99, `win rate ${rate} in range`);
     }
   }
+  console.log(`distinct choice events seen: ${seenEvents.size}`);
+  assert.ok(seenEvents.size >= 12, 'most choice events occur');
 });
 
 test('score is computed', () => {

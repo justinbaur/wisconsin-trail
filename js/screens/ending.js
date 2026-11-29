@@ -39,7 +39,28 @@ ${alive(s).length === 5 ? 'Your whole party made it safely.' : `${alive(s).lengt
     ui.line('<span class="c12">You cannot afford even forty acres.</span> You will have to work as a hired hand and save your wages for land of your own.');
     await ui.pause();
   }
-  s.money = Math.round((s.money - acres * ACRE) * 100) / 100;
+  // The public land auction: claim club members are protected from speculators.
+  let price = ACRE;
+  if (acres > 0) {
+    ui.clear();
+    ui.line('The Land Auction', 'bar');
+    if (s.flags.claimClub) {
+      ui.block('A speculator in a fine coat looks over your tract, but the men of your claim club crowd around the auctioneer, arms folded. Nobody dares bid against a club member. You get your land at $1.25 an acre.');
+    } else if (Math.random() < 0.45) {
+      price = Math.round((1.5 + Math.random() * 0.5) * 100) / 100;
+      ui.block(`A speculator bids against you for your tract! The price climbs to <span class="c12">${money(price)} an acre</span> before he gives up. (A claim club would have protected you.)`);
+      const afford = Math.floor(s.money / price / 40) * 40;
+      if (afford < acres) {
+        acres = afford;
+        ui.line('');
+        ui.line(acres > 0 ? `At that price you can only afford ${acres} acres.` : '<span class="c12">At that price you cannot afford any land at all.</span>');
+      }
+    } else {
+      ui.block('Nobody bids against you. You get your land at $1.25 an acre.');
+    }
+    await ui.pause();
+  }
+  s.money = Math.round((s.money - acres * price) * 100) / 100;
 
   ui.setMode('text');
   ui.clear();
