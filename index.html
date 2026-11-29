@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>The Wisconsin Trail</title>
+  <meta name="description" content="An old-school wagon trail game set in 1837 Wisconsin Territory. Lead your party from Chicago to a land claim in the Territory.">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/vt323.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main id="monitor" data-mode="text" aria-live="polite">
+    <div id="stage">
+      <canvas id="scene" width="320" height="240" aria-hidden="true"></canvas>
+      <div id="hud"></div>
+    </div>
+    <div id="text"></div>
+  </main>
+  <noscript><p style="color:#aaa;font-family:monospace;padding:2em">The Wisconsin Trail needs JavaScript turned on.</p></noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
