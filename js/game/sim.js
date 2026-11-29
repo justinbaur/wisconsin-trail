@@ -1,6 +1,7 @@
 // Pure simulation of the trail: weather, travel, food, health, illness,
 // random events, river crossings, trading and scoring. No DOM access.
 import { PROFESSIONS, GOODS } from './data.js';
+import { CHOICE_EVENTS } from './choices.js';
 import {
   dateOf, month, route, segment, alive, sickCount, healthLabel, plural, money,
 } from './state.js';
@@ -8,9 +9,9 @@ import {
 const CLIMATE = [25, 29, 40, 55, 67, 77, 81, 79, 71, 59, 45, 31];
 const PRECIP = [0.22, 0.22, 0.3, 0.33, 0.33, 0.32, 0.3, 0.3, 0.28, 0.27, 0.27, 0.24];
 
-const rint = (rng, a, b) => a + Math.floor(rng() * (b - a + 1));
-const pick = (rng, arr) => arr[Math.floor(rng() * arr.length)];
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const rint = (rng, a, b) => a + Math.floor(rng() * (b - a + 1));
+export const pick = (rng, arr) => arr[Math.floor(rng() * arr.length)];
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export function tempLabel(t) {
   if (t <= 10) return 'very cold';
@@ -89,6 +90,7 @@ export const ILLNESS = {
   snakebite: { name: 'a snakebite', risk: 0.04, days: [3, 7] },
   brokenleg: { name: 'a broken leg', risk: 0.008, days: [8, 14] },
   brokenarm: { name: 'a broken arm', risk: 0.002, days: [6, 12] },
+  burns: { name: 'bad burns', risk: 0.03, days: [4, 9] },
 };
 const HEALTH_RISK = { good: 0.6, fair: 1.0, poor: 1.6, 'very poor': 2.5 };
 
@@ -226,7 +228,7 @@ export function advanceDay(s, { mode = 'travel' } = {}, rng = Math.random) {
   // random events
   if (mode === 'travel' || mode === 'rest') {
     const chance = mode === 'travel' ? 0.15 : 0.05;
-    if (!res.arrived && rng() < chance) runRandomEvent(s, rng, res, mode);
+    if (!res.arrived && (s.flags.forceEvent || rng() < chance)) runRandomEvent(s, rng, res, mode);
   }
 
   if (!s.party[0].alive) res.gameOver = true;
@@ -238,6 +240,10 @@ function dateEvents(s, msgs) {
   const m = d.getUTCMonth(), day = d.getUTCDate();
   if (s.flags.beforePanic && !s.flags.panic && (m > 4 || (m === 4 && day >= 20))) {
     s.flags.panic = true;
+    if (s.flags.hardMoney) {
+      msgs.push({ text: 'News reaches the Territory: on May 10 the banks of New York stopped paying out gold and silver. The Panic of 1837 has begun! Paper money is suddenly worth much less, but you carry hard coin. Your money is safe.', cls: 'c14', sfx: 'good', big: true });
+      return;
+    }
     const loss = s.profession === 'speculator' ? 0.35 : 0.1;
     const lost = Math.round(s.money * loss * 100) / 100;
     s.money = Math.round((s.money - lost) * 100) / 100;
@@ -257,69 +263,21 @@ function dateEvents(s, msgs) {
   }
 }
 
-function regionPeople(s) {
+export function regionPeople(s) {
   if (s.branch === 'north') return 'Menominee';
   if (s.branch === 'west') return 'Ho-Chunk';
   return 'Potawatomi';
 }
 
-const PARTS = ['wheel', 'axle', 'tongue'];
+export const PARTS = ['wheel', 'axle', 'tongue'];
 
 const EVENTS = [
-  {
-    id: 'broken',
-    w: (s, c) => (s.broken ? 0 : 1.4 + (c.terrain === 'forest' || c.terrain === 'openings' ? 0.8 : 0)),
-    run(s, rng, out) {
-      const part = pick(rng, PARTS);
-      out.push({ text: `A wagon ${part} broke on a stump.`, cls: 'c12', sfx: 'bad' });
-      if (s[part] > 0) {
-        s[part]--;
-        out.push({ text: `You replace it with your spare ${part}.` });
-      } else if (rng() < (s.profession === 'blacksmith' ? 0.8 : 0.35)) {
-        out.push({ text: `You were able to repair the ${part}.`, cls: 'c10' });
-      } else {
-        s.broken = part;
-        out.push({ text: `You could not repair it. You lash it together with rope, but until you get a spare ${part} the wagon can only creep along.`, cls: 'c12' });
-      }
-    },
-  },
   {
     id: 'oxdied',
     w: (s) => (s.oxen > 0 ? (s.profession === 'farmer' ? 0.35 : 0.8) : 0),
     run(s, rng, out) {
       s.oxen--;
       out.push({ text: `One of your oxen has died. You have ${plural(s.oxen, 'ox', 'oxen')} left.`, cls: 'c12', sfx: 'bad' });
-    },
-  },
-  {
-    id: 'oxstray',
-    w: (s) => (s.oxen > 0 ? (s.profession === 'farmer' ? 0.3 : 0.7) : 0),
-    run(s, rng, out, res) {
-      if (rng() < 0.6) {
-        res.lostDays += 1;
-        out.push({ text: 'An ox wandered off in the night. You lose a day finding it.' });
-      } else {
-        s.oxen--;
-        out.push({ text: 'An ox wandered off in the night and could not be found.', cls: 'c12', sfx: 'bad' });
-      }
-    },
-  },
-  {
-    id: 'stuck',
-    w: (s, c) => 0.4 + s.mud * 0.3 + (c.terrain === 'marsh' ? 1 : 0),
-    run(s, rng, out, res) {
-      const n = rint(rng, 1, 2);
-      res.lostDays += n;
-      out.push({ text: `Your wagon is stuck fast in the mud. Lose ${plural(n, 'day')}.`, sfx: 'bad' });
-    },
-  },
-  {
-    id: 'lost',
-    w: (s, c) => 0.5 + (c.terrain === 'forest' || c.terrain === 'openings' ? 0.5 : 0),
-    run(s, rng, out, res) {
-      const n = rint(rng, 1, 3);
-      res.lostDays += n;
-      out.push({ text: `You lose the trail among the ${segment(s).terrain === 'forest' ? 'deep woods' : 'oak groves'}. Lose ${plural(n, 'day')}.`, sfx: 'bad' });
     },
   },
   {
@@ -336,20 +294,6 @@ const EVENTS = [
       if (k === 'food') { n = Math.min(s.food, rint(rng, 15, 50)); s.food -= n; out.push({ text: `A thief came in the night and stole ${n} pounds of food.`, cls: 'c12', sfx: 'bad' }); }
       if (k === 'shots') { n = Math.min(s.shots, rint(rng, 10, 30)); s.shots -= n; out.push({ text: `A thief came in the night and stole powder and shot for ${n} shots.`, cls: 'c12', sfx: 'bad' }); }
       if (k === 'clothing') { n = 1; s.clothing -= n; out.push({ text: 'A thief came in the night and stole a set of clothing.', cls: 'c12', sfx: 'bad' }); }
-    },
-  },
-  {
-    id: 'fire',
-    w: (s, c) => ((c.terrain === 'prairie' || c.terrain === 'openings') && ([2, 3, 9, 10].includes(c.month) || (c.temp > 80 && s.wet < 1)) && !/rain|snow/.test(s.weather.kind) ? 0.7 : 0),
-    run(s, rng, out, res) {
-      const f = Math.round(s.food * (0.15 + rng() * 0.25));
-      s.food -= f;
-      const cl = s.clothing > 0 && rng() < 0.5 ? 1 : 0;
-      s.clothing -= cl;
-      out.push({ text: 'Prairie fire! A wall of flame races across the grass. You drive the oxen hard for a creek bed.', cls: 'c12', sfx: 'bad' });
-      out.push({ text: `Lost ${f} pounds of food${cl ? ' and a set of clothing' : ''}.` });
-      if (s.oxen > 0 && rng() < 0.25) { s.oxen--; out.push({ text: 'One ox was badly burned and had to be put down.', cls: 'c12' }); }
-      res.lostDays += 1;
     },
   },
   {
@@ -526,31 +470,17 @@ const EVENTS = [
       out.push({ text: `${p.name} got lost in the woods. You lose a day searching.` });
     },
   },
-  {
-    id: 'papertown',
-    w: (s) => (s.money >= 40 && !s.flags.papertown ? 0.5 : 0),
-    run(s, rng, out, res) {
-      s.flags.papertown = true;
-      res.choice = {
-        text: 'A smooth-talking gentleman in a beaver hat offers to sell you a lot in "the City of New Boston" for $30. He unrolls a handsome printed map showing streets, a courthouse, and a steamboat landing. Will you buy?',
-        yes(s2, rng2) {
-          s2.money -= 30;
-          if (rng2() < 0.2) {
-            s2.money += 75;
-            return [{ text: 'Lucky! A few days later another traveler buys the lot from you for $75. You never do find New Boston.', cls: 'c10', sfx: 'good' }];
-          }
-          return [{ text: 'You later learn that New Boston is a cattail swamp. It exists only on paper, like dozens of "paper towns" sold to hopeful buyers in 1836 and 1837.', cls: 'c12', sfx: 'bad' }];
-        },
-        no() { return [{ text: 'You keep your money in your pocket. The gentleman tips his hat and rides on.' }]; },
-      };
-    },
-  },
 ];
 
 function runRandomEvent(s, rng, res, mode) {
+  if (s.flags.forceEvent) { // test hook: force a specific event next day
+    const e = EVENTS.concat(CHOICE_EVENTS).find((x) => x.id === s.flags.forceEvent);
+    delete s.flags.forceEvent;
+    if (e) { e.run(s, rng, res.msgs, res); return e.id; }
+  }
   const seg = segment(s);
   const c = { terrain: seg.terrain, water: seg.water, month: month(s), temp: s.weather.temp };
-  const pool = EVENTS.filter((e) => mode === 'travel' || ['oxstray', 'thief', 'wolves', 'badwater', 'mosquito', 'settlers'].includes(e.id))
+  const pool = EVENTS.concat(CHOICE_EVENTS).filter((e) => mode === 'travel' || ['oxstray', 'thief', 'wolves', 'badwater', 'mosquito', 'settlers'].includes(e.id))
     .map((e) => ({ e, w: e.w(s, c) })).filter((x) => x.w > 0);
   let total = pool.reduce((a, x) => a + x.w, 0);
   let r = rng() * total;
@@ -569,7 +499,7 @@ export function riverInfo(s, node) {
   return { depth, width, frozen: frozen(s) };
 }
 
-function loseSupplies(s, rng, severity, out) {
+export function loseSupplies(s, rng, severity, out) {
   const lost = [];
   const take = (key, label, fmt) => {
     if (s[key] > 0 && rng() < 0.65) {
@@ -586,7 +516,7 @@ function loseSupplies(s, rng, severity, out) {
   out.push({ text: lost.length ? 'You lost: ' + lost.join(', ') + '.' : 'Luckily, nothing was lost.' });
 }
 
-function drown(s, rng, chance, out) {
+export function drown(s, rng, chance, out) {
   if (rng() < chance) {
     const p = pick(rng, alive(s));
     killMember(s, p, 'drowning', out);
@@ -661,6 +591,69 @@ export function crossRiver(s, node, method, rng = Math.random) {
   }
   if (!s.party[0].alive) res.gameOver = true;
   return res;
+}
+
+// ---- Skill-based crossings (steering mini-game) ----
+// Parameters for the steering game, derived from the river's condition.
+export function crossingGame(s, node, method) {
+  const { depth, width } = riverInfo(s, node);
+  const risk = clamp((depth - 2) / 4 + width / 1500 + (method === 'float' ? 0.1 : 0), 0.05, 0.95);
+  if (method === 'ice') {
+    return {
+      kind: 'steer', variant: 'ice', title: `Cross the ${node.name} on the ice`,
+      length: 420 + width * 1.2, current: 0, thin: Math.round(4 + width / 60 + Math.max(0, s.weather.temp - 15) / 3),
+      risk: clamp(0.04 + (s.weather.temp - 15) * 0.012, 0.02, 0.3),
+    };
+  }
+  return {
+    kind: 'steer', variant: method, title: method === 'ford' ? `Ford the ${node.name}` : `Float across the ${node.name}`,
+    length: 420 + width * 1.4,
+    current: 16 + depth * 8 + (method === 'float' ? 8 : 0),
+    depth,
+    offBar: method === 'ford' ? Math.max(0, depth - 2.3) * 13 : 0,
+    rocks: Math.round((method === 'ford' ? 4 : 2) + width / 120),
+    snags: Math.round((method === 'float' ? 3 : 1) + width / 140 + depth / 3),
+    risk,
+  };
+}
+
+// result: { damage 0-100, swept, broke }
+export function crossRiverSkill(s, node, method, result, rng = Math.random) {
+  const out = [];
+  const res = { msgs: out, ok: true, lostDays: 0, tipped: false, crossed: true };
+  if (method === 'ice') {
+    if (result.broke) {
+      res.tipped = true;
+      out.push({ text: 'Crack! The ice gives way under the rear wheels!', cls: 'c12', sfx: 'bad' });
+      loseSupplies(s, rng, 0.3, out);
+      drown(s, rng, 0.15, out);
+    } else out.push({ text: 'The ice holds. You ease the wagon safely across the frozen river.', cls: 'c10' });
+  } else if (result.swept || result.damage >= 75) {
+    res.tipped = true;
+    out.push({ text: result.swept ? 'The current sweeps the wagon downstream and rolls it over!' : 'The battered wagon tips over in the river!', cls: 'c12', sfx: 'bad' });
+    loseSupplies(s, rng, result.swept ? 0.45 : 0.35, out);
+    drown(s, rng, method === 'ford' ? 0.25 : 0.18, out);
+  } else if (result.damage >= 35) {
+    res.lostDays = 1;
+    out.push({ text: 'You made it across, but water poured into the wagon box. Your supplies are soaked. Lose a day drying them out.' });
+    if (rng() < 0.5) loseSupplies(s, rng, 0.1, out);
+  } else {
+    out.push({ text: result.damage < 10 ? 'A perfect crossing! You reach the far bank without a drop in the wagon.' : 'You crossed safely. A little water got in, but nothing was lost.', cls: 'c10', sfx: 'good' });
+  }
+  if (!s.party[0].alive) res.gameOver = true;
+  return res;
+}
+
+// Resolve a mini-game by chance (used when action games are turned off, and by tests).
+export function autoGame(game, rng = Math.random) {
+  if (game.kind === 'steer') {
+    const r = game.risk ?? 0.4;
+    if (game.variant === 'ice') return { damage: 0, swept: false, broke: rng() < r };
+    const damage = clamp(Math.round(rng() * 110 * r + rng() * 20), 0, 100);
+    return { damage, swept: rng() < r * 0.25, broke: false };
+  }
+  const success = rng() < (game.autoP ?? 0.5);
+  return { success, good: success ? game.needed : 0, bad: success ? 0 : 2 };
 }
 
 // ---- Trading ----

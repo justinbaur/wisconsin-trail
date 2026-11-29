@@ -4,6 +4,8 @@ import { PACES, RATIONS, routeFor, MAP_XY, COMMON, BRANCHES } from '../game/data
 import { dateOf, fmtDate, healthLabel, route, alive, money, plural, nextNode } from '../game/state.js';
 import { advanceDay, weatherLabel, makeTrade, acceptTrade, itemLabel, ILLNESS } from '../game/sim.js';
 import { drawMap } from '../gfx/scenes.js';
+import { resolveOption } from '../game/choices.js';
+import { runGame } from './minigames.js';
 
 const { esc } = ui;
 
@@ -42,20 +44,28 @@ export async function showMsgs(msgs, { clearFirst = true } = {}) {
 export async function stepDay(s, mode) {
   const res = advanceDay(s, { mode });
   let msgs = res.msgs.slice();
+  let played = false;
   if (res.choice) {
     if (msgs.length) await showMsgs(msgs);
     msgs = [];
     ui.clear();
     ui.line(esc(res.choice.text));
-    const yes = await ui.yesNo('');
-    msgs = yes ? res.choice.yes(s, Math.random) : res.choice.no(s, Math.random);
+    ui.line('');
+    const opts = res.choice.options.map((o, i) => ({ label: esc(o.label), value: i, disabled: !!o.disabled }));
+    const idx = await ui.menu(opts, { prompt: 'What will you do?' });
+    const o = await resolveOption(s, res.choice.options[idx], Math.random, async (game) => { played = true; return runGame(game, s); });
+    if (played) ui.setMode(mode === 'travel' ? 'split' : 'text');
+    msgs = o.msgs.slice();
+    res.lostDays += o.lostDays || 0;
+    for (let i = 0; i < (o.restDays || 0) && s.party[0].alive; i++) msgs.push(...advanceDay(s, { mode: 'rest' }).msgs);
+    if (o.arrived != null) res.arrived = o.arrived;
   }
   for (let i = 0; i < res.lostDays && s.party[0].alive; i++) {
     const r2 = advanceDay(s, { mode: 'wait' });
     msgs.push(...r2.msgs);
   }
   const dead = !s.party[0].alive;
-  return { res, msgs, dead };
+  return { res, msgs, dead, played };
 }
 
 // Pass n days (rest, hunting, trading...). Returns false if the leader died.

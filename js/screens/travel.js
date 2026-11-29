@@ -4,7 +4,8 @@ import { BRANCHES } from '../game/data.js';
 import {
   dateOf, fmtDate, route, currentNode, segment, save, tombstones, money, plural, healthLabel, month,
 } from '../game/state.js';
-import { riverInfo, crossRiver, weatherLabel, frozen } from '../game/sim.js';
+import { riverInfo, crossRiver, crossRiverSkill, crossingGame, weatherLabel, frozen } from '../game/sim.js';
+import { actionOn, playSteer } from './minigames.js';
 import { drawTravel, drawLandmark, drawRiver, drawGraveScene, sceneSeason } from '../gfx/scenes.js';
 import {
   statusHTML, showMsgs, stepDay, passDays, suppliesScreen, paceScreen, rationsScreen, restScreen,
@@ -88,7 +89,8 @@ function travelScreen(s) {
     async function doDay() {
       const prevMiles = s.miles;
       monitor.removeEventListener('pointerdown', onPtr);
-      const { res, msgs, dead } = await stepDay(s, 'travel');
+      const { res, msgs, dead, played } = await stepDay(s, 'travel');
+      if (played) { ui.setMode('split'); ui.animate(tick); }
       render();
       if (msgs.length) {
         moving = false;
@@ -326,9 +328,18 @@ async function crossing(s, node) {
       if (!ok) return 'dead';
       continue;
     }
-    const res = crossRiver(s, node, v);
-    if (!res.crossed) { await showMsgs(res.msgs); continue; }
-    await animateCrossing(s, node, v, info, res);
+    const skill = actionOn() && (v === 'ford' || v === 'ice' || (v === 'float' && info.depth >= 1.5));
+    let res;
+    if (skill) {
+      const result = await playSteer(crossingGame(s, node, v), s);
+      res = crossRiverSkill(s, node, v, result);
+      ui.setMode('split');
+      drawRiver(ui.g, s, node, { frozen: info.frozen, width: info.width, wagonX: res.tipped ? null : 250, frame: 0, method: v });
+    } else {
+      res = crossRiver(s, node, v);
+      if (!res.crossed) { await showMsgs(res.msgs); continue; }
+      await animateCrossing(s, node, v, info, res);
+    }
     ui.clear();
     await showMsgs(res.msgs, { clearFirst: false });
     s.crossed[node.id] = true;

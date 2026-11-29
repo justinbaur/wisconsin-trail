@@ -234,6 +234,14 @@ Keep your party well fed and well clothed, and don't drive them too hard.`,
 Through treaties, many signed under heavy pressure, the United States took most of the land in southern Wisconsin during the 1830s, and many Native families were forced to move away. In 1837 they were still very much present. They traded, guided travelers across rivers, and fished and hunted on their homelands.`,
   },
   {
+    title: 'Choices on the Trail',
+    body: `Along the way you will face many decisions. Will you join a settlers' claim club? Trust a stranger's shortcut? Spend three days hauling ore in the lead diggings?
+
+Some trouble takes a steady hand. You may have to steer your wagon across a ford, heave it out of a mud slough, or race a prairie fire to the creek. How well you do decides what happens.
+
+Kindness to other travelers is sometimes repaid down the trail.`,
+  },
+  {
     title: 'Scoring',
     body: `When you reach a land office you may buy land at $1.25 an acre. Your score counts:
 
